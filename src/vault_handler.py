@@ -45,6 +45,10 @@ class VaultHandler:
         options = webdriver.FirefoxOptions()
         if config.HEADLESS:
             options.add_argument("-headless")
+        if config.FIREFOX_PROFILE:
+            options.add_argument("-profile")
+            options.add_argument(config.FIREFOX_PROFILE)
+            logger.info("Using Firefox profile: %s", config.FIREFOX_PROFILE)
         driver = webdriver.Firefox(options=options)
         driver.set_window_size(1600, 1200)
         return driver

@@ -44,6 +44,7 @@ PAGE_READY_TIMEOUT = _env_int("PAGE_READY_TIMEOUT", 3)
 
 BROWSER_NAME = os.getenv("BROWSER_NAME", "firefox").lower()
 HEADLESS = _env_bool("HEADLESS", False)
+FIREFOX_PROFILE = os.getenv("FIREFOX_PROFILE", "")
 
 # reCAPTCHA Enterprise runs on Continue; Selenium often fails the invisible check
 MANUAL_LOGIN_CONTINUE = _env_bool("MANUAL_LOGIN_CONTINUE", True)
