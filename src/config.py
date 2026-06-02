@@ -46,8 +46,7 @@ BROWSER_NAME = os.getenv("BROWSER_NAME", "firefox").lower()
 HEADLESS = _env_bool("HEADLESS", False)
 FIREFOX_PROFILE = os.getenv("FIREFOX_PROFILE", "")
 
-# reCAPTCHA Enterprise runs on Continue; Selenium often fails the invisible check
-MANUAL_LOGIN_CONTINUE = _env_bool("MANUAL_LOGIN_CONTINUE", True)
-BOT_CHECK_TIMEOUT = _env_int("BOT_CHECK_TIMEOUT", 45)
+LOGIN_WAIT_TIMEOUT = _env_int("LOGIN_WAIT_TIMEOUT", 90)
+MANUAL_LOGIN_WAIT_TIMEOUT = _env_int("MANUAL_LOGIN_WAIT_TIMEOUT", 300)
 
 TOKEN_URL_PATTERN = r"https://account\.mypaymentvault\.com/token/[A-F0-9]+"

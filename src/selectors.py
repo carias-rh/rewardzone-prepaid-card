@@ -9,37 +9,8 @@ COOKIE_ACCEPT_ALT = (
     "//*[contains(@class,'truste') or contains(@id,'cookie')]//button[contains(.,'Accept')]",
 )
 
-# Token login page
-TOKEN_CONTINUE = (By.XPATH, "//button[contains(.,'Continue')]")
-TOKEN_INPUT = (
-    By.XPATH,
-    "//input[contains(@placeholder,'Digital Token') or contains(@name,'token') or contains(@id,'token')]",
-)
-TOKEN_ALREADY_ADDED = (
-    By.XPATH,
-    "//*[contains(.,'already been added to an Account')]",
-)
-
-# Identity verification (email code)
-IDENTITY_VERIFY_HEADING = (By.XPATH, "//*[contains(.,'Verify Your Identity')]")
-VERIFICATION_CODE_INPUT = (
-    By.XPATH,
-    "//input[contains(@placeholder,'Verification') or "
-    "contains(translate(@name,'CODE','code'),'code') or "
-    "contains(translate(@id,'CODE','code'),'code')]",
-)
-VERIFY_BUTTON = (By.XPATH, "//button[contains(.,'Verify')]")
-
-# Username login (fallback)
-USERNAME_TAB = (By.XPATH, "//a[contains(.,'Username')]")
-USERNAME_INPUT = (By.ID, "UserName")
-PASSWORD_INPUT = (By.ID, "Password")
-SHOW_PASSWORD = (By.ID, "showpwd")
-LOGIN_SUBMIT = (By.XPATH, "//button[@type='submit' or contains(.,'Continue') or contains(.,'Log')]")
-
-# Saved tokens dashboard
+# Saved tokens dashboard (fallback if session lands here instead of redemption)
 SAVED_TOKENS_HEADING = (By.XPATH, "//*[contains(.,'Saved Tokens')]")
-PROGRAM_DETAILS = (By.XPATH, "//button[contains(.,'Program Details')]")
 
 # Redemption options page ("Select an Option Below")
 REDEMPTION_OPTIONS_HEADING = (By.XPATH, "//*[contains(.,'Select an Option Below')]")
@@ -77,16 +48,6 @@ COMBINE_DASHBOARD = (
     "//*[contains(.,'Combine selected tokens into one card')]",
 )
 
-# Login security challenge — Google reCAPTCHA Enterprise (invisible)
-BOT_CHECK_LOADING = (By.CSS_SELECTOR, ".loading")
-LOGIN_CHALLENGE_ERROR = (By.XPATH, "//*[contains(.,'Please complete the challenge')]")
-LOGIN_CHALLENGE = (
-    By.XPATH,
-    "//iframe[contains(@src,'recaptcha') or contains(@title,'reCAPTCHA')]"
-    " | //*[contains(.,'Please complete the challenge')]"
-    " | //*[contains(.,'security challenge') or contains(.,'verify you are human')]",
-)
-
 SAVE_FOR_LATER_SELECTORS = (
     SAVE_FOR_LATER,
     SAVE_FOR_LATER_SELECT,
@@ -96,15 +57,3 @@ SCROLL_SELECTORS = (SCROLL_TO_BOTTOM,)
 ACCEPT_TERMS_SELECTORS = (ACCEPT_TERMS,)
 CONFIRM_SELECTORS = (CONFIRM, CONFIRM_ALT)
 COOKIE_SELECTORS = (COOKIE_ACCEPT, COOKIE_ACCEPT_ALT)
-CONTINUE_SELECTORS = (TOKEN_CONTINUE, LOGIN_SUBMIT)
-
-PAGE_READY_SELECTORS = (
-    TOKEN_INPUT,
-    IDENTITY_VERIFY_HEADING,
-    SAVE_FOR_LATER,
-    SAVE_FOR_LATER_OPTION,
-    REDEMPTION_OPTIONS_HEADING,
-    SAVED_TOKENS_HEADING,
-    USERNAME_INPUT,
-    TOKEN_CONTINUE,
-)
