@@ -57,22 +57,29 @@ class VaultHandler:
 
     def process(self, vault_url: str, screenshot_prefix: str = "fail") -> bool:
         """Run full Save for Later flow for one token URL."""
+        token = _short_token(vault_url)
         self._guard_no_combine_page(vault_url)
+        print(f"  → navigating to {token}")
         self.driver.get(vault_url)
         time.sleep(1)
         self.accept_vault_cookies()
+        print(f"  → waiting for redemption page …")
         self.wait_for_redemption_page()
+        print(f"  → clicking Save for Later")
         self.click_save_for_later()
         if self._is_success_page():
-            logger.info("Vault flow completed (no terms step) for %s", _short_token(vault_url))
+            print(f"  → success (direct)")
+            logger.info("Vault flow completed (no terms step) for %s", token)
             return True
+        print(f"  → confirming redemption")
         self.confirm_redemption()
-        if self._is_success_page():
-            logger.info("Vault flow completed for %s", _short_token(vault_url))
-            return True
+
+        print(f"  → scrolling agreement to bottom")
         self.scroll_agreement_to_bottom()
+        print(f"  → accepting terms")
         self.accept_terms()
-        logger.info("Vault flow completed for %s", _short_token(vault_url))
+        print(f"  → done")
+        logger.info("Vault flow completed for %s", token)
         return True
 
     def _guard_no_combine_page(self, url: str) -> None:
@@ -127,10 +134,12 @@ class VaultHandler:
             )
         ]
 
+        print(f"  → waiting up to {config.LOGIN_WAIT_TIMEOUT}s for card selection page …")
         try:
             WebDriverWait(self.driver, config.LOGIN_WAIT_TIMEOUT).until(
                 EC.any_of(*redemption_locators)
             )
+            print(f"  → card selection page ready")
             return
         except TimeoutException:
             pass
@@ -176,7 +185,7 @@ class VaultHandler:
             pass
 
     def _is_success_page(self) -> bool:
-        time.sleep(1)
+        time.sleep(0.5)
         for locator in (sel.SUCCESS_SAVE_FOR_LATER, sel.SUCCESS_HEADING):
             try:
                 els = self.driver.find_elements(*locator)
