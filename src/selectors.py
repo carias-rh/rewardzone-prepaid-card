@@ -57,3 +57,10 @@ SCROLL_SELECTORS = (SCROLL_TO_BOTTOM,)
 ACCEPT_TERMS_SELECTORS = (ACCEPT_TERMS,)
 CONFIRM_SELECTORS = (CONFIRM, CONFIRM_ALT)
 COOKIE_SELECTORS = (COOKIE_ACCEPT, COOKIE_ACCEPT_ALT)
+
+# MyWallet saved tokens list (combine flow)
+MYWALLET_TOKENS_LIST = (By.XPATH, '//div[@class="tokens__list"]')
+MYWALLET_TOKEN_CHECKBOX = (
+    By.XPATH,
+    '//div[@class="tokens__list"]//input[@class="form__checkbox"]',
+)
