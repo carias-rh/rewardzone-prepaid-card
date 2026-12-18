@@ -179,11 +179,11 @@ class VaultHandler:
         print(f"  → navigating to {token}")
         self.driver.get(vault_url)
         self.accept_vault_cookies()
+        self._wait_for_token_landing()
 
-        if self._is_token_already_used():
-            raise TokenAlreadyUsedError(
-                f"Token {token} has already been added to an account"
-            )
+        dead = self._token_dead_reason()
+        if dead:
+            raise TokenAlreadyUsedError(f"Token {token}: {dead}")
 
         if self._is_challenge_page():
             print(f"  → challenge/login page detected, handling …")
@@ -216,21 +216,47 @@ class VaultHandler:
         if "combine" in url.lower():
             raise RuntimeError("Refusing combine URL (virtual card fee applies there)")
 
-    def _is_token_already_used(self) -> bool:
-        """Return True when the login page shows a 'token already claimed' alert."""
+    def _wait_for_token_landing(self) -> None:
+        """Wait briefly for redemption, login form, or a dead-token message."""
         from selenium.webdriver.common.by import By
 
         try:
-            els = self.driver.find_elements(*sel.TOKEN_ALREADY_USED)
-            for el in els:
-                if sel.TOKEN_ALREADY_USED_TEXT in el.text.lower():
-                    return True
-            # Fallback: scan page source for the key phrase
-            if sel.TOKEN_ALREADY_USED_TEXT in self.driver.page_source.lower():
-                return True
+            WebDriverWait(self.driver, 8, poll_frequency=0.2).until(
+                EC.any_of(
+                    EC.presence_of_element_located(sel.TOKEN_EXPIRED_MSG),
+                    EC.presence_of_element_located(sel.TOKEN_EXPIRED_MODULE),
+                    EC.presence_of_element_located(sel.TOKEN_ALREADY_USED),
+                    EC.presence_of_element_located(sel.SAVE_FOR_LATER),
+                    EC.presence_of_element_located(sel.REDEMPTION_OPTIONS_HEADING),
+                    EC.presence_of_element_located(
+                        (By.CSS_SELECTOR, "input[type='password']")
+                    ),
+                )
+            )
+        except TimeoutException:
+            pass
+
+    def _token_dead_reason(self) -> str | None:
+        """Return a short reason if this token is expired or already claimed."""
+        try:
+            for locator in (sel.TOKEN_EXPIRED_MSG, sel.TOKEN_ALREADY_USED):
+                for el in self.driver.find_elements(*locator):
+                    text = (el.text or "").strip()
+                    if not text:
+                        continue
+                    lower = text.lower()
+                    if any(p in lower for p in sel.TOKEN_DEAD_PHRASES):
+                        return text.split("\n")[0][:120]
+            source = self.driver.page_source.lower()
+            for phrase in sel.TOKEN_DEAD_PHRASES:
+                if phrase in source:
+                    return phrase
         except Exception:
             pass
-        return False
+        return None
+
+    def _is_token_already_used(self) -> bool:
+        return self._token_dead_reason() is not None
 
     def _is_challenge_page(self) -> bool:
         """Detect if the current page is a reCAPTCHA/login challenge."""
@@ -252,9 +278,17 @@ class VaultHandler:
         """
         from selenium.webdriver.common.by import By
 
+        dead = self._token_dead_reason()
+        if dead:
+            raise TokenAlreadyUsedError(dead)
+
         warm_up_page(self.driver)
         random_delay(0.8, 1.6)
         random_mouse_movement(self.driver, steps=3, slow=True)
+
+        dead = self._token_dead_reason()
+        if dead:
+            raise TokenAlreadyUsedError(dead)
 
         password_fields = self.driver.find_elements(
             By.CSS_SELECTOR,
@@ -471,43 +505,61 @@ class VaultHandler:
         page is still visible after the first wait, credentials may already
         have been submitted and we just keep polling until redirect completes.
         """
-        redemption_locators = [
-            EC.presence_of_element_located(loc)
-            for loc in (
-                sel.SAVE_FOR_LATER,
-                sel.REDEMPTION_OPTIONS_HEADING,
-                sel.SAVE_FOR_LATER_OPTION,
-            )
-        ]
+        redemption_locs = (
+            sel.SAVE_FOR_LATER,
+            sel.REDEMPTION_OPTIONS_HEADING,
+            sel.SAVE_FOR_LATER_OPTION,
+        )
+
+        def _ready_or_dead(_driver):
+            reason = self._token_dead_reason()
+            if reason:
+                return ("dead", reason)
+            for loc in redemption_locs:
+                try:
+                    if self.driver.find_elements(*loc):
+                        return ("ready", None)
+                except Exception:
+                    continue
+            return False
 
         print(f"  → waiting up to {config.LOGIN_WAIT_TIMEOUT}s for card selection page …")
         try:
-            WebDriverWait(
+            state, reason = WebDriverWait(
                 self.driver, config.LOGIN_WAIT_TIMEOUT, poll_frequency=0.2
-            ).until(EC.any_of(*redemption_locators))
-            print(f"  → card selection page ready")
-            return
+            ).until(_ready_or_dead)
         except TimeoutException:
-            pass
+            state, reason = False, None
 
-        if self._is_challenge_page():
+        if state == "dead":
+            raise TokenAlreadyUsedError(reason or "token expired or already used")
+        if state == "ready":
+            print("  → card selection page ready")
+            return
+
+        if self._is_challenge_page() and not self._token_dead_reason():
             print("  → challenge still visible, retrying login …")
             self._handle_challenge()
+            dead = self._token_dead_reason()
+            if dead:
+                raise TokenAlreadyUsedError(dead)
 
         print(
             f"  → waiting up to {config.MANUAL_LOGIN_WAIT_TIMEOUT}s "
             f"for card selection page …"
         )
         try:
-            WebDriverWait(self.driver, config.MANUAL_LOGIN_WAIT_TIMEOUT).until(
-                EC.any_of(*redemption_locators)
-            )
-            print(f"  → card selection page ready")
+            state, reason = WebDriverWait(
+                self.driver, config.MANUAL_LOGIN_WAIT_TIMEOUT, poll_frequency=0.2
+            ).until(_ready_or_dead)
         except TimeoutException:
             raise TimeoutException(
                 "Redemption page did not appear within timeout. "
                 "Check the browser and retry."
-            )
+            ) from None
+        if state == "dead":
+            raise TokenAlreadyUsedError(reason or "token expired or already used")
+        print("  → card selection page ready")
 
     def click_save_for_later(self) -> None:
         self._ensure_not_combine_ui()

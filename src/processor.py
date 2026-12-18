@@ -103,8 +103,8 @@ def process_emails(
                 already_used += 1
                 skipped += 1
                 store.mark_done(em.message_id, em.vault_url, em.token_id)
-                print(f"{label} SKIP (already used) ...{em.token_id[-8:]}: {e}")
-                logger.info("Token already used, skipping: %s", em.message_id)
+                print(f"{label} SKIP (used/expired) ...{em.token_id[-8:]}: {e}")
+                logger.info("Token used or expired, skipping: %s", em.message_id)
             except Exception as e:
                 failed += 1
                 err = str(e)

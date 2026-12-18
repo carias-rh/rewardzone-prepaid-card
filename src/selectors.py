@@ -9,6 +9,21 @@ TOKEN_ALREADY_USED = (
 )
 TOKEN_ALREADY_USED_TEXT = "has already been added to an account"
 
+# Expired / unusable token (Digital Wallet login module, no password form)
+TOKEN_EXPIRED_MODULE = (By.ID, "DIGITALWALLET_LOGIN_MODULE")
+TOKEN_EXPIRED_MSG = (
+    By.XPATH,
+    '//*[@id="DIGITALWALLET_LOGIN_MODULE"]//p[1]',
+)
+TOKEN_DEAD_PHRASES = (
+    "has already been added to an account",
+    "has expired",
+    "payment you have tried",
+    "to access has expired",
+    "ha caducado",
+    "ha expirado",
+)
+
 # Cookies banner
 COOKIE_ACCEPT = (By.XPATH, "//button[contains(.,'Accept')]")
 COOKIE_ACCEPT_ALT = (
