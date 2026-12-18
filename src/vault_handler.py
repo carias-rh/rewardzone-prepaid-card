@@ -375,24 +375,75 @@ class VaultHandler:
             random_delay(1.0, 2.0)
             self.accept_vault_cookies()
 
+    def expand_mywallet_saved_tokens(self) -> None:
+        """Open the saved-identifiers collapse panel before selecting checkboxes."""
+        print("  → expanding saved identifiers …")
+        toggle = None
+        for locator in sel.MYWALLET_SHOW_SAVED_TOKENS_SELECTORS:
+            try:
+                toggle = WebDriverWait(self.driver, 15).until(
+                    EC.element_to_be_clickable(locator)
+                )
+                break
+            except TimeoutException:
+                continue
+        if toggle is None:
+            raise TimeoutException(
+                "Saved identifiers expand control (MyWallet_Btn_ShowDetails) not found"
+            )
+
+        self.driver.execute_script(
+            "arguments[0].scrollIntoView({block: 'center'});", toggle
+        )
+        random_delay(0.4, 0.9)
+
+        expanded = (toggle.get_attribute("aria-expanded") or "").lower() == "true"
+        if not expanded:
+            try:
+                panels = self.driver.find_elements(*sel.MYWALLET_SAVED_TOKENS_COLLAPSE)
+                expanded = any(
+                    "show" in (panel.get_attribute("class") or "")
+                    for panel in panels
+                )
+            except Exception:
+                pass
+
+        if not expanded:
+            try:
+                toggle.click()
+            except Exception:
+                self.driver.execute_script("arguments[0].click();", toggle)
+            random_delay(0.6, 1.2)
+
+        try:
+            WebDriverWait(self.driver, self.timeout).until(
+                EC.visibility_of_element_located(sel.MYWALLET_TOKENS_LIST)
+            )
+        except TimeoutException:
+            WebDriverWait(self.driver, self.timeout).until(
+                EC.visibility_of_element_located(sel.MYWALLET_TOKEN_CHECKBOX)
+            )
+        print("  → saved identifiers panel open")
+
     def wait_for_mywallet_tokens(self) -> None:
-        """Wait for the MyWallet saved-tokens UI (automated login if needed)."""
+        """Wait for the MyWallet page (automated login if needed)."""
         locators = [
             EC.presence_of_element_located(loc)
             for loc in (
+                *sel.MYWALLET_SHOW_SAVED_TOKENS_SELECTORS,
+                sel.SAVED_TOKENS_HEADING,
                 sel.MYWALLET_TOKENS_LIST,
                 sel.MYWALLET_TOKEN_CHECKBOX,
-                sel.SAVED_TOKENS_HEADING,
                 sel.COMBINE_DASHBOARD,
             )
         ]
 
-        print(f"  → waiting up to {config.LOGIN_WAIT_TIMEOUT}s for tokens list …")
+        print(f"  → waiting up to {config.LOGIN_WAIT_TIMEOUT}s for MyWallet …")
         try:
             WebDriverWait(self.driver, config.LOGIN_WAIT_TIMEOUT).until(
                 EC.any_of(*locators)
             )
-            print("  → tokens list ready")
+            print("  → MyWallet ready")
             return
         except TimeoutException:
             pass
@@ -403,16 +454,16 @@ class VaultHandler:
 
         print(
             f"  → waiting up to {config.MANUAL_LOGIN_WAIT_TIMEOUT}s "
-            f"for tokens list …"
+            f"for MyWallet …"
         )
         try:
             WebDriverWait(self.driver, config.MANUAL_LOGIN_WAIT_TIMEOUT).until(
                 EC.any_of(*locators)
             )
-            print("  → tokens list ready")
+            print("  → MyWallet ready")
         except TimeoutException:
             raise TimeoutException(
-                "MyWallet tokens list did not appear within timeout. "
+                "MyWallet page did not load within timeout. "
                 "Check the browser and retry."
             ) from None
 

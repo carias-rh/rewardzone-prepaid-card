@@ -24,9 +24,13 @@ logger = logging.getLogger(__name__)
 def wait_for_tokens_list(handler: VaultHandler, wallet_url: str) -> None:
     """Wait for the tokens list; fall back to manual login if automation fails."""
     locators = [
+        *(
+            EC.presence_of_element_located(loc)
+            for loc in sel.MYWALLET_SHOW_SAVED_TOKENS_SELECTORS
+        ),
+        EC.presence_of_element_located(sel.SAVED_TOKENS_HEADING),
         EC.presence_of_element_located(sel.MYWALLET_TOKENS_LIST),
         EC.presence_of_element_located(sel.MYWALLET_TOKEN_CHECKBOX),
-        EC.presence_of_element_located(sel.SAVED_TOKENS_HEADING),
         EC.presence_of_element_located(sel.COMBINE_DASHBOARD),
     ]
 
@@ -208,6 +212,7 @@ def main() -> int:
         handler.accept_vault_cookies()
         handler.ensure_vault_login(return_url=args.url)
         wait_for_tokens_list(handler, args.url)
+        handler.expand_mywallet_saved_tokens()
         selected = select_token_checkboxes(handler, args.count)
         print(f"\nSelected {selected} token(s) (requested {args.count}).")
         if selected < args.count:

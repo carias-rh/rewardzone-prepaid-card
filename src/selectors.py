@@ -17,7 +17,10 @@ COOKIE_ACCEPT_ALT = (
 )
 
 # Saved tokens dashboard (fallback if session lands here instead of redemption)
-SAVED_TOKENS_HEADING = (By.XPATH, "//*[contains(.,'Saved Tokens')]")
+SAVED_TOKENS_HEADING = (
+    By.XPATH,
+    "//*[contains(.,'Saved Tokens') or contains(.,'Identificadores guardados')]",
+)
 
 # Redemption options page ("Select an Option Below")
 REDEMPTION_OPTIONS_HEADING = (By.XPATH, "//*[contains(.,'Select an Option Below')]")
@@ -66,6 +69,15 @@ CONFIRM_SELECTORS = (CONFIRM, CONFIRM_ALT)
 COOKIE_SELECTORS = (COOKIE_ACCEPT, COOKIE_ACCEPT_ALT)
 
 # MyWallet saved tokens list (combine flow)
+MYWALLET_SHOW_SAVED_TOKENS_SELECTORS = (
+    (By.ID, "MyWallet_Btn_ShowDetails"),
+    (By.XPATH, '//*[@id="MyWallet_Btn_ShowDetails"]'),
+    (By.ID, "MyWallet_Btn_ShowDetails_cards"),
+)
+MYWALLET_SAVED_TOKENS_COLLAPSE = (
+    By.ID,
+    "MyWallet_Btn_ShowDetailsCards_collapse",
+)
 MYWALLET_TOKENS_LIST = (By.XPATH, '//div[@class="tokens__list"]')
 MYWALLET_TOKEN_CHECKBOX = (
     By.XPATH,
