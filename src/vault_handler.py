@@ -253,7 +253,8 @@ class VaultHandler:
         from selenium.webdriver.common.by import By
 
         warm_up_page(self.driver)
-        random_mouse_movement(self.driver, steps=2)
+        random_delay(0.8, 1.6)
+        random_mouse_movement(self.driver, steps=3, slow=True)
 
         password_fields = self.driver.find_elements(
             By.CSS_SELECTOR,
@@ -273,20 +274,24 @@ class VaultHandler:
         try:
             if username_fields and config.VAULT_USERNAME:
                 user_field = username_fields[0]
+                random_mouse_movement(self.driver, steps=1, slow=True)
                 user_field.click()
-                random_delay(0.15, 0.35)
+                random_delay(0.5, 1.1)
                 user_field.clear()
-                human_type(user_field, config.VAULT_USERNAME)
-                random_delay(0.2, 0.45)
+                random_delay(0.25, 0.55)
+                human_type(user_field, config.VAULT_USERNAME, slow=True)
+                random_delay(0.7, 1.5)
 
             pwd_field = password_fields[0]
+            random_mouse_movement(self.driver, steps=1, slow=True)
             pwd_field.click()
-            random_delay(0.12, 0.3)
+            random_delay(0.45, 1.0)
             pwd_field.clear()
-            human_type(pwd_field, config.VAULT_PASSWORD)
+            random_delay(0.2, 0.5)
+            human_type(pwd_field, config.VAULT_PASSWORD, slow=True)
 
-            random_delay(0.25, 0.5)
-            random_mouse_movement(self.driver, steps=1)
+            random_delay(0.9, 1.8)
+            random_mouse_movement(self.driver, steps=2, slow=True)
 
             submit_btns = self.driver.find_elements(
                 By.CSS_SELECTOR,
@@ -294,11 +299,7 @@ class VaultHandler:
                 "button:not([type='button'])"
             )
             if submit_btns:
-                self.driver.execute_script(
-                    "arguments[0].scrollIntoView({block: 'center'});",
-                    submit_btns[0],
-                )
-                random_delay(0.2, 0.4)
+                random_delay(0.5, 1.2)
                 submit_btns[0].click()
             else:
                 from selenium.webdriver.common.keys import Keys
