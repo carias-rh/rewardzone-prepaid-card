@@ -2,6 +2,13 @@
 
 from selenium.webdriver.common.by import By
 
+# Login page — token already claimed error
+TOKEN_ALREADY_USED = (
+    By.XPATH,
+    "//*[@id='frmLogin']/div/div[1]/ul/li",
+)
+TOKEN_ALREADY_USED_TEXT = "has already been added to an account"
+
 # Cookies banner
 COOKIE_ACCEPT = (By.XPATH, "//button[contains(.,'Accept')]")
 COOKIE_ACCEPT_ALT = (

@@ -83,11 +83,28 @@ def _token_id_from_url(url: str) -> str:
     return url.rstrip("/").split("/token/")[-1].split("?")[0]
 
 
+def _peek_message_id(mail: imaplib.IMAP4_SSL, num: bytes) -> str | None:
+    """Fetch only Message-ID header (fast) to skip already-processed emails."""
+    status, msg_data = mail.fetch(num, "(BODY.PEEK[HEADER.FIELDS (MESSAGE-ID)])")
+    if status != "OK" or not msg_data or not msg_data[0]:
+        return None
+    raw = msg_data[0][1]
+    if isinstance(raw, bytes):
+        text = raw.decode("utf-8", errors="replace")
+    else:
+        text = str(raw)
+    for line in text.splitlines():
+        if line.lower().startswith("message-id:"):
+            return line.split(":", 1)[1].strip()
+    return None
+
+
 def fetch_vault_emails(
     user: str | None = None,
     password: str | None = None,
     subject_filter: str | None = None,
     from_filter: str | None = None,
+    skip_message_id: Callable[[str], bool] | None = None,
 ) -> list[VaultEmail]:
     """Connect to Gmail IMAP and return all matching emails with vault links."""
     user = user or config.GMAIL_USER
@@ -102,7 +119,10 @@ def fetch_vault_emails(
     mail = imaplib.IMAP4_SSL("imap.gmail.com")
     try:
         mail.login(user, password)
-        mail.select("INBOX")
+        # All Mail includes archived messages; Inbox alone under-counts vs Gmail UI.
+        status, _ = mail.select('"[Gmail]/All Mail"')
+        if status != "OK":
+            raise RuntimeError(f"Could not open [Gmail]/All Mail: {status}")
 
         if from_filter:
             query = f'(SUBJECT "{subject_filter}" FROM "{from_filter}")'
@@ -113,12 +133,31 @@ def fetch_vault_emails(
             raise RuntimeError(f"IMAP search failed: {status}")
 
         ids = data[0].split()
-        logger.info("Found %d messages matching subject %r", len(ids), subject_filter)
+        total = len(ids)
+        logger.info("Found %d messages matching subject %r", total, subject_filter)
+        print(f"  → scanning {total} Gmail messages (Chrome opens after this) …")
 
-        for num in ids:
+        skipped_headers = 0
+        for i, num in enumerate(ids, 1):
+            if i == 1 or i == total or i % 10 == 0:
+                print(f"  → Gmail scan {i}/{total} …")
+
+            if skip_message_id:
+                message_id = _peek_message_id(mail, num)
+                if message_id and skip_message_id(message_id):
+                    skipped_headers += 1
+                    continue
+
             parsed = _fetch_one(mail, num)
             if parsed:
                 results.append(parsed)
+
+        if skipped_headers:
+            print(
+                f"  → skipped {skipped_headers} already-known messages "
+                f"(header-only check)"
+            )
+        print(f"  → loaded {len(results)} emails with vault links")
     finally:
         try:
             mail.logout()

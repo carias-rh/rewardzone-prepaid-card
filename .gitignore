@@ -7,3 +7,4 @@ __pycache__/
 state/processed.json
 logs/
 *.png
+chrome_profile/

@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from . import config
 from .email_fetcher import VaultEmail, fetch_vault_emails, iter_pending
 from .state_store import StateStore
-from .vault_handler import VaultHandler
+from .vault_handler import VaultHandler, TokenAlreadyUsedError
 
 logger = logging.getLogger(__name__)
 
@@ -36,7 +36,19 @@ def process_emails(
     force=True:            reprocess everything including done.
     """
     store = StateStore()
-    emails = fetch_vault_emails()
+
+    def _skip_known_message(message_id: str) -> bool:
+        """Skip full IMAP download when we already have a final state entry."""
+        if force:
+            return False
+        entry = store._data.get(message_id)
+        if entry is None:
+            return False
+        if entry.get("status") == "done":
+            return True
+        return resume and entry.get("status") == "failed"
+
+    emails = fetch_vault_emails(skip_message_id=_skip_known_message)
     total = len(emails)
 
     def _is_done(message_id: str, token_id: str) -> bool:
@@ -56,6 +68,7 @@ def process_emails(
         pending = pending[:limit]
 
     skipped = total - len(pending) if resume else 0
+    already_used = 0
     if dry_run:
         for i, em in enumerate(pending, 1):
             print(f"[{i}/{len(pending)}] {em.subject[:50]} → {em.token_id[:12]}...")
@@ -81,7 +94,9 @@ def process_emails(
             ):
                 if handler:
                     handler.quit()
+                print("  → starting undetected Chrome …")
                 handler = VaultHandler()
+                handler.warm_up_session()
 
             label = f"[{idx}/{len(pending)}]"
             try:
@@ -89,6 +104,12 @@ def process_emails(
                 store.mark_done(em.message_id, em.vault_url, em.token_id)
                 succeeded += 1
                 print(f"{label} OK token ...{em.token_id[-8:]}")
+            except TokenAlreadyUsedError as e:
+                already_used += 1
+                skipped += 1
+                store.mark_done(em.message_id, em.vault_url, em.token_id)
+                print(f"{label} SKIP (already used) ...{em.token_id[-8:]}: {e}")
+                logger.info("Token already used, skipping: %s", em.message_id)
             except Exception as e:
                 failed += 1
                 err = str(e)
