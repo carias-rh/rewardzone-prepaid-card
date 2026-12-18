@@ -22,12 +22,12 @@ def random_mouse_movement(driver: WebDriver, steps: int = 3) -> None:
 
     actions = ActionChains(driver)
     for _ in range(steps):
-        x = random.randint(100, viewport_width - 100)
-        y = random.randint(100, viewport_height - 100)
+        x = random.randint(80, max(120, viewport_width - 80))
+        y = random.randint(80, max(120, viewport_height - 80))
         actions.move_by_offset(
             x - viewport_width // 2, y - viewport_height // 2
         )
-        actions.pause(random.uniform(0.1, 1.4))
+        actions.pause(random.uniform(0.04, 0.16))
 
     try:
         actions.perform()
@@ -37,9 +37,9 @@ def random_mouse_movement(driver: WebDriver, steps: int = 3) -> None:
 
 def random_scroll(driver: WebDriver) -> None:
     """Scroll down and up slightly, like a human scanning the page."""
-    scroll_amount = random.randint(100, 400)
+    scroll_amount = random.randint(80, 220)
     driver.execute_script(f"window.scrollBy(0, {scroll_amount})")
-    time.sleep(random.uniform(0.3, 0.8))
+    time.sleep(random.uniform(0.12, 0.28))
     driver.execute_script(f"window.scrollBy(0, {-scroll_amount // 2})")
 
 
@@ -47,17 +47,20 @@ def human_type(element, text: str) -> None:
     """Type text character by character with variable delays."""
     for char in text:
         element.send_keys(char)
-        time.sleep(random.uniform(0.05, 0.18))
+        time.sleep(random.uniform(0.025, 0.08))
 
 
-def warm_up_page(driver: WebDriver) -> None:
-    """Perform a burst of human-like activity to seed reCAPTCHA v3 scoring.
+def warm_up_page(driver: WebDriver, *, light: bool = False) -> None:
+    """Seed reCAPTCHA v3 with short mouse/scroll activity.
 
-    Call this after page load but before triggering any protected action.
+    Full warm-up is for login/challenge pages. Light warm-up is enough once
+    the session is already trusted.
     """
-    random_delay(1.0, 2.0)
-    random_mouse_movement(driver, steps=random.randint(2, 5))
-    random_delay(0.5, 1.0)
+    if light:
+        random_mouse_movement(driver, steps=1)
+        random_delay(0.12, 0.28)
+        return
+    random_delay(0.3, 0.6)
+    random_mouse_movement(driver, steps=2)
     random_scroll(driver)
-    random_delay(0.5, 1.5)
-    random_mouse_movement(driver, steps=random.randint(1, 3))
+    random_mouse_movement(driver, steps=1)

@@ -90,7 +90,9 @@ class VaultHandler:
         self.logs_dir.mkdir(parents=True, exist_ok=True)
         self._owns_driver = driver is None
         self.driver = driver or self._create_driver()
-        self.wait = WebDriverWait(self.driver, self.timeout)
+        self.wait = WebDriverWait(self.driver, self.timeout, poll_frequency=0.2)
+        self._cookies_dismissed = False
+        self._session_trusted = False
 
     def _create_driver(self) -> WebDriver:
         """Create a browser instance.
@@ -176,10 +178,7 @@ class VaultHandler:
         self._guard_no_combine_page(vault_url)
         print(f"  → navigating to {token}")
         self.driver.get(vault_url)
-        random_delay(1.5, 3.0)
-
         self.accept_vault_cookies()
-        warm_up_page(self.driver)
 
         if self._is_token_already_used():
             raise TokenAlreadyUsedError(
@@ -189,11 +188,13 @@ class VaultHandler:
         if self._is_challenge_page():
             print(f"  → challenge/login page detected, handling …")
             self._handle_challenge()
+        elif not self._session_trusted:
+            warm_up_page(self.driver, light=True)
 
         print(f"  → waiting for redemption page …")
         self.wait_for_redemption_page()
+        self._session_trusted = True
 
-        warm_up_page(self.driver)
         print(f"  → clicking Save for Later")
         self.click_save_for_later()
         if self._is_success_page():
@@ -213,7 +214,7 @@ class VaultHandler:
 
     def _guard_no_combine_page(self, url: str) -> None:
         if "combine" in url.lower():
-            raise RuntimeError("Refusing combine URL to avoid 5% fee")
+            raise RuntimeError("Refusing combine URL (virtual card fee applies there)")
 
     def _is_token_already_used(self) -> bool:
         """Return True when the login page shows a 'token already claimed' alert."""
@@ -252,8 +253,7 @@ class VaultHandler:
         from selenium.webdriver.common.by import By
 
         warm_up_page(self.driver)
-        random_delay(1.0, 4.0)
-        random_mouse_movement(self.driver, steps=4)
+        random_mouse_movement(self.driver, steps=2)
 
         password_fields = self.driver.find_elements(
             By.CSS_SELECTOR,
@@ -274,21 +274,19 @@ class VaultHandler:
             if username_fields and config.VAULT_USERNAME:
                 user_field = username_fields[0]
                 user_field.click()
-                random_delay(0.3, 0.7)
-                random_mouse_movement(self.driver, steps=2)
+                random_delay(0.15, 0.35)
                 user_field.clear()
                 human_type(user_field, config.VAULT_USERNAME)
-                random_delay(0.5, 1.2)
+                random_delay(0.2, 0.45)
 
             pwd_field = password_fields[0]
-            random_mouse_movement(self.driver, steps=2)
             pwd_field.click()
-            random_delay(0.3, 0.8)
+            random_delay(0.12, 0.3)
             pwd_field.clear()
             human_type(pwd_field, config.VAULT_PASSWORD)
 
-            random_delay(0.8, 1.5)
-            random_mouse_movement(self.driver, steps=2)
+            random_delay(0.25, 0.5)
+            random_mouse_movement(self.driver, steps=1)
 
             submit_btns = self.driver.find_elements(
                 By.CSS_SELECTOR,
@@ -300,7 +298,7 @@ class VaultHandler:
                     "arguments[0].scrollIntoView({block: 'center'});",
                     submit_btns[0],
                 )
-                random_delay(0.5, 1.0)
+                random_delay(0.2, 0.4)
                 submit_btns[0].click()
             else:
                 from selenium.webdriver.common.keys import Keys
@@ -319,8 +317,7 @@ class VaultHandler:
                 self.driver.execute_script(
                     "arguments[0].scrollIntoView({block: 'center'});", el
                 )
-                random_delay(0.4, 1.0)
-                random_mouse_movement(self.driver, steps=1)
+                random_delay(0.12, 0.28)
                 el.click()
                 logger.debug("Clicked %s via %s", step_name, locator)
                 return
@@ -329,20 +326,21 @@ class VaultHandler:
         raise TimeoutException(f"{step_name}: no clickable element") from last_err
 
     def accept_vault_cookies(self) -> None:
-        try:
-            short_wait = WebDriverWait(self.driver, 3)
-            for locator in sel.COOKIE_SELECTORS:
-                try:
-                    btn = short_wait.until(EC.element_to_be_clickable(locator))
-                    random_delay(0.3, 0.8)
-                    btn.click()
+        if self._cookies_dismissed:
+            return
+        for locator in sel.COOKIE_SELECTORS:
+            try:
+                for el in self.driver.find_elements(*locator):
+                    if not el.is_displayed():
+                        continue
+                    el.click()
                     logger.debug("Accepted cookies")
-                    random_delay(0.5, 1.0)
+                    self._cookies_dismissed = True
+                    random_delay(0.15, 0.3)
                     return
-                except TimeoutException:
-                    continue
-        except TimeoutException:
-            logger.debug("No cookie banner found")
+            except Exception:
+                continue
+        self._cookies_dismissed = True
 
     def warm_up_session(self) -> None:
         """Visit the domain homepage to establish cookies and reCAPTCHA trust.
@@ -355,24 +353,24 @@ class VaultHandler:
             return
         print("  → warming up session on mypaymentvault.com …")
         self.driver.get("https://account.mypaymentvault.com")
-        random_delay(2.0, 4.0)
-        warm_up_page(self.driver)
+        random_delay(0.4, 0.8)
         self.accept_vault_cookies()
-        random_delay(1.0, 2.0)
+        if self._is_challenge_page():
+            warm_up_page(self.driver)
+        else:
+            warm_up_page(self.driver, light=True)
+            self._session_trusted = True
         logger.info("Session warm-up complete")
 
     def ensure_vault_login(self, return_url: str | None = None) -> None:
         """Run cookie warm-up and automated login if a challenge page is shown."""
-        warm_up_page(self.driver)
         if not self._is_challenge_page():
             return
         print("  → challenge/login page detected, handling …")
         self._handle_challenge()
-        random_delay(2.0, 4.0)
         if return_url and return_url.lower() not in (self.driver.current_url or "").lower():
             print(f"  → returning to {return_url}")
             self.driver.get(return_url)
-            random_delay(1.0, 2.0)
             self.accept_vault_cookies()
 
     def expand_mywallet_saved_tokens(self) -> None:
@@ -381,7 +379,7 @@ class VaultHandler:
         toggle = None
         for locator in sel.MYWALLET_SHOW_SAVED_TOKENS_SELECTORS:
             try:
-                toggle = WebDriverWait(self.driver, 15).until(
+                toggle = WebDriverWait(self.driver, 8, poll_frequency=0.2).until(
                     EC.element_to_be_clickable(locator)
                 )
                 break
@@ -395,8 +393,6 @@ class VaultHandler:
         self.driver.execute_script(
             "arguments[0].scrollIntoView({block: 'center'});", toggle
         )
-        random_delay(0.4, 0.9)
-
         expanded = (toggle.get_attribute("aria-expanded") or "").lower() == "true"
         if not expanded:
             try:
@@ -413,7 +409,7 @@ class VaultHandler:
                 toggle.click()
             except Exception:
                 self.driver.execute_script("arguments[0].click();", toggle)
-            random_delay(0.6, 1.2)
+            random_delay(0.2, 0.4)
 
         try:
             WebDriverWait(self.driver, self.timeout).until(
@@ -440,9 +436,9 @@ class VaultHandler:
 
         print(f"  → waiting up to {config.LOGIN_WAIT_TIMEOUT}s for MyWallet …")
         try:
-            WebDriverWait(self.driver, config.LOGIN_WAIT_TIMEOUT).until(
-                EC.any_of(*locators)
-            )
+            WebDriverWait(
+                self.driver, config.LOGIN_WAIT_TIMEOUT, poll_frequency=0.2
+            ).until(EC.any_of(*locators))
             print("  → MyWallet ready")
             return
         except TimeoutException:
@@ -485,9 +481,9 @@ class VaultHandler:
 
         print(f"  → waiting up to {config.LOGIN_WAIT_TIMEOUT}s for card selection page …")
         try:
-            WebDriverWait(self.driver, config.LOGIN_WAIT_TIMEOUT).until(
-                EC.any_of(*redemption_locators)
-            )
+            WebDriverWait(
+                self.driver, config.LOGIN_WAIT_TIMEOUT, poll_frequency=0.2
+            ).until(EC.any_of(*redemption_locators))
             print(f"  → card selection page ready")
             return
         except TimeoutException:
@@ -514,7 +510,6 @@ class VaultHandler:
 
     def click_save_for_later(self) -> None:
         self._ensure_not_combine_ui()
-        random_delay(0.8, 1.5)
         self._click_first(sel.SAVE_FOR_LATER_SELECTORS, "Save for Later")
 
     def _ensure_not_combine_ui(self) -> None:
@@ -522,7 +517,7 @@ class VaultHandler:
             els = self.driver.find_elements(*sel.COMBINE_DASHBOARD)
             if els and any(e.is_displayed() for e in els):
                 raise RuntimeError(
-                    "Combine tokens UI detected — aborting to avoid 5% fee"
+                    "Combine tokens UI detected — aborting (use select_tokens.py)"
                 )
         except RuntimeError:
             raise
@@ -530,7 +525,16 @@ class VaultHandler:
             pass
 
     def _is_success_page(self) -> bool:
-        random_delay(0.5, 1.0)
+        try:
+            WebDriverWait(self.driver, 2, poll_frequency=0.15).until(
+                EC.any_of(
+                    EC.presence_of_element_located(sel.SUCCESS_SAVE_FOR_LATER),
+                    EC.presence_of_element_located(sel.SUCCESS_HEADING),
+                    EC.element_to_be_clickable(sel.CONFIRM),
+                )
+            )
+        except TimeoutException:
+            pass
         for locator in (sel.SUCCESS_SAVE_FOR_LATER, sel.SUCCESS_HEADING):
             try:
                 els = self.driver.find_elements(*locator)
@@ -541,18 +545,14 @@ class VaultHandler:
         return False
 
     def scroll_agreement_to_bottom(self) -> None:
-        random_delay(0.8, 1.5)
         self._click_first(sel.SCROLL_SELECTORS, "Scroll to bottom")
-        random_delay(0.5, 1.0)
 
     def accept_terms(self) -> None:
         self._click_first(sel.ACCEPT_TERMS_SELECTORS, "Accept terms")
-        random_delay(0.5, 1.0)
 
     def confirm_redemption(self) -> None:
         """Click Confirm on the Review and Confirm page."""
         self._click_first(sel.CONFIRM_SELECTORS, "Confirm")
-        random_delay(1.0, 2.0)
 
     def screenshot_on_error(self, prefix: str) -> Path | None:
         path = self.logs_dir / f"{prefix}.png"

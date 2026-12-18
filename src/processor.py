@@ -19,6 +19,7 @@ class BatchResult:
     succeeded: int
     failed: int
     skipped: int
+    pending_remaining: int
 
 
 def process_emails(
@@ -65,12 +66,14 @@ def process_emails(
         for i, em in enumerate(pending, 1):
             print(f"[{i}/{len(pending)}] {em.subject[:50]} → {em.token_id[:12]}...")
         print(f"Dry run: {len(pending)} pending of {total} total emails")
+        remaining = len(list(iter_pending(emails, _is_done)))
         return BatchResult(
             total=total,
             processed=0,
             succeeded=0,
             failed=0,
             skipped=skipped,
+            pending_remaining=remaining,
         )
 
     succeeded = 0
@@ -117,10 +120,12 @@ def process_emails(
         if handler:
             handler.quit()
 
+    remaining = len(list(iter_pending(emails, _is_done)))
     return BatchResult(
         total=total,
         processed=len(pending),
         succeeded=succeeded,
         failed=failed,
         skipped=skipped,
+        pending_remaining=remaining,
     )

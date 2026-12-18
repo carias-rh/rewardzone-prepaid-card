@@ -2,7 +2,9 @@
 
 Processes Gmail emails with subject **Your Prepaid MasterCard**, opens each
 [My Payment Vault](https://account.mypaymentvault.com) token link, and runs
-**Save for Later** (without combining tokens, to avoid the 5% fee).
+**Save for Later** on every award. Tokens stay in **Identificadores guardados**
+until you combine them into a prepaid card on MyWallet (a flat **5 EUR** fee is
+charged when the virtual card is created; see [End-to-end flow](#end-to-end-flow)).
 
 ## Setup
 
@@ -34,7 +36,7 @@ The driver:
 2. Reads the installed **major version** (`google-chrome --version`) and
 
    downloads a matching ChromeDriver. Do **not** hardcode `version_main`
-     (that used to be pinned to 150; it breaks after Chrome updates).
+      (that used to be pinned to 150; it breaks after Chrome updates).
 3. Stores cookies in `chrome_profile/` so the vault session can be reused.
 
 Optional overrides in `.env` if auto-detect is wrong:
@@ -83,6 +85,9 @@ python main.py process-emails --resume
 # Re-run completed tokens too
 python main.py process-emails --force
 
+# Full batch without MyWallet selection at the end
+python main.py process-emails --no-select-tokens
+
 # Inspect state/processed.json
 python main.py list
 
@@ -90,40 +95,100 @@ python main.py list
 python main.py mark-done --token-url 'https://account.mypaymentvault.com/token/...'
 ```
 
-## Flow per email
+When a **full** `process-emails` run finishes with **no failures** and **no
+pending** emails left, the CLI automatically runs **MyWallet token selection**
+(same as `select_tokens.py`). Use `--no-select-tokens` to disable. Runs with
+`--limit` or `--dry-run` never trigger this step.
 
-The script will follow this steps:
+Progress is stored in `state/processed.json`. Failed runs save screenshots under
+`logs/`.
 
-1. Opens `/token/{id}` from email
-2. Accepts cookies → Continue / login
-3. Save for Later → scroll agreement → Agree → Confirm
+## End-to-end flow
 
-Progress is stored in `state/processed.json`. Failed runs save screenshots under `logs/`.
+High-level pipeline from Gmail award to a combined prepaid card:
 
-## Select tokens (MyWallet)
+```mermaid
+flowchart LR
+  A[Gmail token emails] --> B[process-emails]
+  B --> C[Auto-login + reCAPTCHA bypass]
+  C --> D[Save for Later per token]
+  D --> E[MyWallet saved identifiers]
+  E --> F[select_tokens]
+  F --> G[Manual combine on site]
+  G --> H[Virtual prepaid card]
+```
 
-After the batch has saved tokens to your wallet, use `select_tokens.py` to tick
-checkboxes on the [MyWallet](https://account.mypaymentvault.com/MyWallet) saved-tokens
-list. That prepares a **combine into one card** flow in the browser; this repo
-does not click **Combine** for you (combining incurs a ~5% fee — finish that step
-manually if you want it).
+### 1. Gmail batch — Save for Later
 
-Uses the same undetected Chrome session as the batch (`chrome_profile/`, `VaultHandler`,
-`VAULT_USERNAME` / `VAULT_PASSWORD` from `.env`). If automated login does not reach
-MyWallet, the script prompts you to sign in manually and press Enter when the token
-list is visible.
+For each email link, undetected Chrome:
+
+1. Opens `/token/{id}`.
+2. **Auto-login** using `VAULT_USERNAME` / `VAULT_PASSWORD` when a challenge page
+   appears.
+   ![MyWallet overview with saved identifiers collapsed](docs/images/02-mywallet-saved-tokens.png)
+
+3. Injects **short mouse movement and typing jitter** (`HUMAN_DELAY_MIN` /
+   `HUMAN_DELAY_MAX`, `src/human.py`) so reCAPTCHA v3 scores stay high without
+   long idle sleeps.
+4. Clicks **Save for Later** (Spanish: *Guardar para más adelante*), accepts terms,
+   and confirms. Combine is deferred until MyWallet so you can fill a **1000 EUR**
+   card in one go (the **5 EUR** fee is charged once when that card is created).
+![Expanded list with checkboxes selected](docs/images/03-select-identifiers.png)
+
+
+### 2. MyWallet — saved identifiers
+
+Saved tokens appear under **Identificadores guardados** on
+[MyWallet](https://account.mypaymentvault.com/MyWallet). Each identifier is
+typically **20 EUR** face value (verify on your awards).
+
+### 3. Select identifiers for combine
+
+`select_tokens.py` (or the automatic step after `process-emails`):
+
+1. Logs in with the same Chrome profile and credentials.
+2. Expands the **Identificadores guardados** panel (`MyWallet_Btn_ShowDetails`).
+3. Ticks checkboxes for **50 tokens by default** (1000 EUR face value).
+
+![Redemption options — Save for Later highlighted](docs/images/01-save-for-later.png)
+
+
+
+You then complete **Combine** and card creation in the browser yourself. This repo
+does not click **Combine** — only selects identifiers.
+
+### Combine limits (planning)
+
+| Item | Typical value |
+|------|----------------|
+| Max face value per virtual card | **1000 EUR** (`COMBINE_TARGET_EUR`) |
+| Nominal per RH award token | **20 EUR** (`TOKEN_NOMINAL_EUR`) |
+| Tokens to select per run | **50** (`1000 ÷ 20`) |
+| Fee when the virtual card is created | **5 EUR** fixed (`CARD_FEE_EUR`) |
+| Balance on the new card | **995 EUR** (1000 − 5) |
+
+Override in `.env`:
+
+```env
+COMBINE_TARGET_EUR=1000
+TOKEN_NOMINAL_EUR=20
+CARD_FEE_EUR=5
+```
+
+If you have more than one batch-worth saved, run `select_tokens` again after
+creating each card (or use `--count`).
+
+## Select tokens (MyWallet) — manual run
 
 ```bash
-# Select 50 unchecked tokens (default)
+# Default count: 50 tokens (1000 EUR face)
 python select_tokens.py
 
-# Select a specific number
+# Explicit count
 python select_tokens.py --count 25
 
-# Optional: another wallet URL or debug logging
 python select_tokens.py --url https://account.mypaymentvault.com/MyWallet -v
 ```
 
-The browser stays open after selection so you can review the checkboxes, complete
-combine/card creation on the site if desired, then press Enter in the terminal to
-close Chrome.
+The browser stays open after selection so you can finish **Combine** on the site,
+then press Enter in the terminal to close Chrome.

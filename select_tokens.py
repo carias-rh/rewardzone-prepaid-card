@@ -13,8 +13,8 @@ from selenium.common.exceptions import TimeoutException
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
 
+from src import config
 from src import selectors as sel
-from src.human import random_delay
 from src.vault_handler import VaultHandler
 
 MYWALLET_URL = "https://account.mypaymentvault.com/MyWallet"
@@ -106,81 +106,113 @@ def _scroll_tokens_list(driver) -> None:
     )
 
 
-def _click_checkbox(driver, checkbox) -> bool:
-    driver.execute_script(
-        "arguments[0].scrollIntoView({block: 'center', behavior: 'instant'});",
-        checkbox,
-    )
-    time.sleep(0.2)
-    try:
-        checkbox.click()
-    except Exception:
-        driver.execute_script("arguments[0].click();", checkbox)
-    return checkbox.is_selected()
-
-
 def select_token_checkboxes(handler: VaultHandler, count: int) -> int:
     """Select up to `count` unchecked token checkboxes, scrolling as needed."""
     driver = handler.driver
     _scroll_to_top(driver)
-    time.sleep(0.4)
 
     selected = 0
     stagnant_rounds = 0
-    max_stagnant = 12
+    max_stagnant = 8
 
     while selected < count and stagnant_rounds < max_stagnant:
-        checkboxes = driver.find_elements(*sel.MYWALLET_TOKEN_CHECKBOX)
-        logger.debug("Found %d checkbox(es) in DOM", len(checkboxes))
-
-        clicked = False
-        for checkbox in checkboxes:
-            if selected >= count:
-                break
-            if checkbox.is_selected():
-                continue
-            if _click_checkbox(driver, checkbox):
-                selected += 1
-                clicked = True
-                print(f"  → selected {selected}/{count}")
-                _scroll_tokens_list(driver)
-                time.sleep(0.35)
-                break
-
+        newly = driver.execute_script(
+            """
+            const need = arguments[0];
+            const boxes = document.querySelectorAll(
+                '.tokens__list input.form__checkbox'
+            );
+            let n = 0;
+            for (const b of boxes) {
+                if (n >= need) break;
+                if (!b.checked) {
+                    b.click();
+                    n += 1;
+                }
+            }
+            return n;
+            """,
+            count - selected,
+        )
+        newly = int(newly or 0)
+        selected += newly
+        if newly:
+            print(f"  → selected {selected}/{count}")
+            stagnant_rounds = 0
         if selected >= count:
             break
 
-        if clicked:
-            stagnant_rounds = 0
-            continue
-
-        before = len(checkboxes)
+        before = len(driver.find_elements(*sel.MYWALLET_TOKEN_CHECKBOX))
         _scroll_tokens_list(driver)
-        time.sleep(0.5)
+        time.sleep(0.15)
         after = len(driver.find_elements(*sel.MYWALLET_TOKEN_CHECKBOX))
-
-        if after > before:
-            stagnant_rounds = 0
-        else:
+        if after <= before and newly == 0:
             stagnant_rounds += 1
             logger.debug(
                 "No new checkboxes after scroll (stagnant %d/%d)",
                 stagnant_rounds,
                 max_stagnant,
             )
+        else:
+            stagnant_rounds = 0
 
     return selected
 
 
+def run_select_tokens(
+    count: int | None = None,
+    *,
+    wallet_url: str = MYWALLET_URL,
+    pause_before_close: bool = True,
+) -> int:
+    """Open MyWallet, expand saved identifiers, and tick up to `count` checkboxes."""
+    target = count if count is not None else config.combine_selection_count()
+    if target < 1:
+        raise ValueError("count must be at least 1")
+
+    handler = VaultHandler()
+    try:
+        handler.warm_up_session()
+        print(f"  → opening {wallet_url}")
+        handler.driver.get(wallet_url)
+        handler.accept_vault_cookies()
+        handler.ensure_vault_login(return_url=wallet_url)
+        wait_for_tokens_list(handler, wallet_url)
+        handler.expand_mywallet_saved_tokens()
+        selected = select_token_checkboxes(handler, target)
+        print(f"\nSelected {selected} token(s) (requested {target}).")
+        if selected < target:
+            print("Fewer checkboxes were available or could be reached on the page.")
+        if pause_before_close:
+            print("Review the browser, then press Enter to close.")
+            input()
+        return 0 if selected > 0 else 1
+    except Exception as exc:
+        logger.exception("Failed to select tokens")
+        path = handler.screenshot_on_error("select_tokens_fail")
+        if path:
+            print(f"Screenshot saved: {path}")
+        print(f"\nError: {exc}")
+        if pause_before_close:
+            input("Press Enter to close the browser...")
+        return 1
+    finally:
+        handler.quit()
+
+
 def main() -> int:
+    default_count = config.combine_selection_count()
     parser = argparse.ArgumentParser(
         description="Select saved token checkboxes on My Payment Vault MyWallet"
     )
     parser.add_argument(
         "--count",
         type=int,
-        default=50,
-        help="Number of tokens to select (default: 50)",
+        default=default_count,
+        help=(
+            f"Number of tokens to select (default: {default_count} from "
+            f"COMBINE_TARGET_EUR/TOKEN_NOMINAL_EUR)"
+        ),
     )
     parser.add_argument(
         "--url",
@@ -203,33 +235,7 @@ def main() -> int:
     if args.count < 1:
         parser.error("--count must be at least 1")
 
-    handler = VaultHandler()
-    try:
-        handler.warm_up_session()
-        print(f"  → opening {args.url}")
-        handler.driver.get(args.url)
-        random_delay(1.0, 2.0)
-        handler.accept_vault_cookies()
-        handler.ensure_vault_login(return_url=args.url)
-        wait_for_tokens_list(handler, args.url)
-        handler.expand_mywallet_saved_tokens()
-        selected = select_token_checkboxes(handler, args.count)
-        print(f"\nSelected {selected} token(s) (requested {args.count}).")
-        if selected < args.count:
-            print("Fewer checkboxes were available or could be reached on the page.")
-        print("Review the browser, then press Enter to close.")
-        input()
-        return 0 if selected > 0 else 1
-    except Exception as exc:
-        logger.exception("Failed to select tokens")
-        path = handler.screenshot_on_error("select_tokens_fail")
-        if path:
-            print(f"Screenshot saved: {path}")
-        print(f"\nError: {exc}")
-        input("Press Enter to close the browser...")
-        return 1
-    finally:
-        handler.quit()
+    return run_select_tokens(args.count, wallet_url=args.url, pause_before_close=True)
 
 
 if __name__ == "__main__":

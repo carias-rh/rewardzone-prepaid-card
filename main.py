@@ -52,6 +52,18 @@ def main() -> int:
         help="Reprocess everything, including done tokens",
     )
     parser.add_argument(
+        "--select-tokens",
+        action="store_true",
+        default=True,
+        help="After a full successful batch, run MyWallet token selection (default)",
+    )
+    parser.add_argument(
+        "--no-select-tokens",
+        action="store_false",
+        dest="select_tokens",
+        help="Skip MyWallet selection after process-emails",
+    )
+    parser.add_argument(
         "--token-url",
         metavar="URL",
         help="Token URL for mark-done command",
@@ -78,9 +90,29 @@ def main() -> int:
         )
         print(
             f"\nSummary: total={result.total} processed={result.processed} "
-            f"ok={result.succeeded} fail={result.failed} skipped={result.skipped}"
+            f"ok={result.succeeded} fail={result.failed} skipped={result.skipped} "
+            f"pending={result.pending_remaining}"
         )
-        return 1 if result.failed else 0
+        exit_code = 1 if result.failed else 0
+
+        if (
+            args.select_tokens
+            and not args.dry_run
+            and args.limit is None
+            and result.failed == 0
+            and result.pending_remaining == 0
+        ):
+            from select_tokens import run_select_tokens
+
+            print(
+                "\nAll inbox tokens are saved — opening MyWallet to select "
+                "identifiers for combine …"
+            )
+            select_code = run_select_tokens(pause_before_close=True)
+            if select_code != 0 and exit_code == 0:
+                exit_code = select_code
+
+        return exit_code
 
     if args.command == "mark-done":
         if not args.token_url:
