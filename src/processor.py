@@ -31,22 +31,21 @@ def process_emails(
     """
     Fetch emails and process each vault link.
 
-    resume=True (default): skip done AND failed entries (only new).
-    resume=False:          retry failed entries, but always skip done.
-    force=True:            reprocess everything including done.
+    Done entries are skipped. Failed entries are retried.
+    force=True reprocesses everything, including done.
+    ``resume`` is accepted for CLI compatibility; both values retry failures.
     """
     store = StateStore()
+    if not resume:
+        logger.info(
+            "Failed entries are retried either way; pass --force to redo done tokens"
+        )
 
     def _skip_known_message(message_id: str) -> bool:
-        """Skip full IMAP download when we already have a final state entry."""
+        """Skip the full IMAP download only for tokens already saved."""
         if force:
             return False
-        entry = store._data.get(message_id)
-        if entry is None:
-            return False
-        if entry.get("status") == "done":
-            return True
-        return resume and entry.get("status") == "failed"
+        return store.is_done(message_id)
 
     emails = fetch_vault_emails(skip_message_id=_skip_known_message)
     total = len(emails)
@@ -54,20 +53,13 @@ def process_emails(
     def _is_done(message_id: str, token_id: str) -> bool:
         if force:
             return False
-        done = store.is_done(message_id) or store.is_token_done(token_id)
-        if done:
-            return True
-        if resume:
-            # Also skip previously failed entries when resume=True
-            entry = store._data.get(message_id)
-            return entry is not None and entry.get("status") == "failed"
-        return False
+        return store.is_done(message_id) or store.is_token_done(token_id)
 
     pending = list(iter_pending(emails, _is_done))
     if limit is not None:
         pending = pending[:limit]
 
-    skipped = total - len(pending) if resume else 0
+    skipped = total - len(pending)
     already_used = 0
     if dry_run:
         for i, em in enumerate(pending, 1):

@@ -37,13 +37,13 @@ def main() -> int:
         "--resume",
         action="store_true",
         default=True,
-        help="Skip done AND failed entries — only process new ones (default)",
+        help="Skip completed entries and retry failed ones (default)",
     )
     parser.add_argument(
         "--no-resume",
         action="store_false",
         dest="resume",
-        help="Retry failed entries (done entries are always skipped)",
+        help="Same selection as --resume: retry failed, skip done. Use --force to redo done tokens",
     )
     parser.add_argument(
         "--force",

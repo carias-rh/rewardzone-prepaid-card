@@ -1,4 +1,4 @@
-# rh-elite-award — Vault email batch processor
+# RedHat Reward Zone — Mypaymentvault email batch processor
 
 Processes Gmail emails with subject **Your Prepaid MasterCard**, opens each
 [My Payment Vault](https://account.mypaymentvault.com) token link, and runs
@@ -7,7 +7,6 @@ Processes Gmail emails with subject **Your Prepaid MasterCard**, opens each
 ## Setup
 
 ```bash
-cd /home/carias/PycharmProjects/rh-elite-award
 python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
@@ -30,11 +29,12 @@ HEADLESS=false
 The driver:
 
 1. Prefers **Google Chrome** (`google-chrome-stable`) over Fedora **Chromium**.
-   Both can be installed after an OS reinstall; Chromium’s version often
-   differs and will break the session if the wrong binary is picked.
+
+   Chromium’s version often differs and will break the session if the wrong binary is picked.
 2. Reads the installed **major version** (`google-chrome --version`) and
+
    downloads a matching ChromeDriver. Do **not** hardcode `version_main`
-   (that used to be pinned to 150; it breaks after Chrome updates).
+     (that used to be pinned to 150; it breaks after Chrome updates).
 3. Stores cookies in `chrome_profile/` so the vault session can be reused.
 
 Optional overrides in `.env` if auto-detect is wrong:
@@ -45,7 +45,7 @@ UC_CHROME_BINARY=/usr/bin/google-chrome-stable
 UC_CHROME_DATA_DIR=/home/carias/PycharmProjects/rh-elite-award/chrome_profile
 ```
 
-### First run / after OS reinstall
+### First run
 
 The Chrome binary and `~/.local/share/undetected_chromedriver/` cache do
 **not** survive a reinstall. `chrome_profile/` may still be on disk if
@@ -77,17 +77,23 @@ python main.py process-emails --dry-run
 # Process first 3
 python main.py process-emails --limit 3
 
-# Full batch, resume skips completed in state/processed.json
+# Full batch: skip completed entries in state/processed.json, retry failed ones
 python main.py process-emails --resume
 
-# Re-run all (ignore state)
-python main.py process-emails --no-resume
+# Re-run completed tokens too
+python main.py process-emails --force
 ```
 
 ## Flow per email
 
-1. Open `/token/{id}` from email  
-2. Accept cookies → Continue / login  
-3. Save for Later → scroll agreement → Agree → Confirm  
+The script will follow this steps:
+
+1. Opens `/token/{id}` from email
+2. Accepts cookies → Continue / login
+3. Save for Later → scroll agreement → Agree → Confirm
 
 Progress is stored in `state/processed.json`. Failed runs save screenshots under `logs/`.
+
+
+
+When all emails have been processed, create a new card with:
