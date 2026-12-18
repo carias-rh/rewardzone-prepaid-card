@@ -125,7 +125,7 @@ For each email link, undetected Chrome:
 1. Opens `/token/{id}`.
 2. **Auto-login** using `VAULT_USERNAME` / `VAULT_PASSWORD` when a challenge page
    appears.
-   ![MyWallet overview with saved identifiers collapsed](docs/images/02-mywallet-saved-tokens.png)
+<img width="803" height="696" alt="Screenshot From 2026-12-18 17-05-37" src="https://github.com/user-attachments/assets/c716d05e-f1c7-4b0e-b35a-cecd53fc25eb" />
 
 3. Injects **short mouse movement and typing jitter** (`HUMAN_DELAY_MIN` /
    `HUMAN_DELAY_MAX`, `src/human.py`) so reCAPTCHA v3 scores stay high without
@@ -133,7 +133,7 @@ For each email link, undetected Chrome:
 4. Clicks **Save for Later** (Spanish: *Guardar para más adelante*), accepts terms,
    and confirms. Combine is deferred until MyWallet so you can fill a **1000 EUR**
    card in one go (the **5 EUR** fee is charged once when that card is created).
-![Expanded list with checkboxes selected](docs/images/03-select-identifiers.png)
+<img width="1467" height="629" alt="Screenshot From 2026-12-18 17-06-05" src="https://github.com/user-attachments/assets/cf4692fc-5b3c-4939-8540-c0edd255c500" />
 
 
 ### 2. MyWallet — saved identifiers
@@ -149,8 +149,7 @@ typically **20 EUR** face value (verify on your awards).
 1. Logs in with the same Chrome profile and credentials.
 2. Expands the **Identificadores guardados** panel (`MyWallet_Btn_ShowDetails`).
 3. Ticks checkboxes for **50 tokens by default** (1000 EUR face value).
-
-![Redemption options — Save for Later highlighted](docs/images/01-save-for-later.png)
+<img width="1700" height="981" alt="Screenshot From 2026-12-18 17-03-47" src="https://github.com/user-attachments/assets/390c3bb8-224f-440d-a190-1218259cc21d" />
 
 
 
