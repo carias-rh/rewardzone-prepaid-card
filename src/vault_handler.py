@@ -361,6 +361,61 @@ class VaultHandler:
         random_delay(1.0, 2.0)
         logger.info("Session warm-up complete")
 
+    def ensure_vault_login(self, return_url: str | None = None) -> None:
+        """Run cookie warm-up and automated login if a challenge page is shown."""
+        warm_up_page(self.driver)
+        if not self._is_challenge_page():
+            return
+        print("  → challenge/login page detected, handling …")
+        self._handle_challenge()
+        random_delay(2.0, 4.0)
+        if return_url and return_url.lower() not in (self.driver.current_url or "").lower():
+            print(f"  → returning to {return_url}")
+            self.driver.get(return_url)
+            random_delay(1.0, 2.0)
+            self.accept_vault_cookies()
+
+    def wait_for_mywallet_tokens(self) -> None:
+        """Wait for the MyWallet saved-tokens UI (automated login if needed)."""
+        locators = [
+            EC.presence_of_element_located(loc)
+            for loc in (
+                sel.MYWALLET_TOKENS_LIST,
+                sel.MYWALLET_TOKEN_CHECKBOX,
+                sel.SAVED_TOKENS_HEADING,
+                sel.COMBINE_DASHBOARD,
+            )
+        ]
+
+        print(f"  → waiting up to {config.LOGIN_WAIT_TIMEOUT}s for tokens list …")
+        try:
+            WebDriverWait(self.driver, config.LOGIN_WAIT_TIMEOUT).until(
+                EC.any_of(*locators)
+            )
+            print("  → tokens list ready")
+            return
+        except TimeoutException:
+            pass
+
+        if self._is_challenge_page():
+            print("  → challenge still visible, retrying login …")
+            self._handle_challenge()
+
+        print(
+            f"  → waiting up to {config.MANUAL_LOGIN_WAIT_TIMEOUT}s "
+            f"for tokens list …"
+        )
+        try:
+            WebDriverWait(self.driver, config.MANUAL_LOGIN_WAIT_TIMEOUT).until(
+                EC.any_of(*locators)
+            )
+            print("  → tokens list ready")
+        except TimeoutException:
+            raise TimeoutException(
+                "MyWallet tokens list did not appear within timeout. "
+                "Check the browser and retry."
+            ) from None
+
     def wait_for_redemption_page(self) -> None:
         """Wait for the redemption page to appear.
 

@@ -13,42 +13,39 @@ from selenium.common.exceptions import TimeoutException
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
 
-from src import config
 from src import selectors as sel
+from src.human import random_delay
 from src.vault_handler import VaultHandler
 
 MYWALLET_URL = "https://account.mypaymentvault.com/MyWallet"
 logger = logging.getLogger(__name__)
 
 
-def wait_for_tokens_list(handler: VaultHandler) -> None:
-    """Wait for the tokens list, prompting for manual login if needed."""
+def wait_for_tokens_list(handler: VaultHandler, wallet_url: str) -> None:
+    """Wait for the tokens list; fall back to manual login if automation fails."""
     locators = [
         EC.presence_of_element_located(sel.MYWALLET_TOKENS_LIST),
         EC.presence_of_element_located(sel.MYWALLET_TOKEN_CHECKBOX),
+        EC.presence_of_element_located(sel.SAVED_TOKENS_HEADING),
+        EC.presence_of_element_located(sel.COMBINE_DASHBOARD),
     ]
 
-    print(f"  → waiting up to {config.LOGIN_WAIT_TIMEOUT}s for tokens list …")
     try:
-        WebDriverWait(handler.driver, config.LOGIN_WAIT_TIMEOUT).until(
-            EC.any_of(*locators)
-        )
-        print("  → tokens list ready")
+        handler.wait_for_mywallet_tokens()
         return
     except TimeoutException:
         pass
 
     print(
-        f"\n>>> Log in at:\n"
-        f">>>   {handler.driver.current_url}\n"
-        f">>> Open MyWallet and wait until you see your saved tokens, then press Enter."
+        f"\n>>> Automated login did not reach MyWallet.\n"
+        f">>> Log in at: {handler.driver.current_url}\n"
+        f">>> Open MyWallet and wait until you see saved tokens, then press Enter."
     )
     input(">>> Press Enter when ready... ")
 
     try:
-        WebDriverWait(handler.driver, config.MANUAL_LOGIN_WAIT_TIMEOUT).until(
-            EC.any_of(*locators)
-        )
+        WebDriverWait(handler.driver, 120).until(EC.any_of(*locators))
+        print("  → tokens list ready")
     except TimeoutException:
         raise TimeoutException(
             "Tokens list did not appear after manual login. "
@@ -204,11 +201,13 @@ def main() -> int:
 
     handler = VaultHandler()
     try:
+        handler.warm_up_session()
         print(f"  → opening {args.url}")
         handler.driver.get(args.url)
-        time.sleep(1)
+        random_delay(1.0, 2.0)
         handler.accept_vault_cookies()
-        wait_for_tokens_list(handler)
+        handler.ensure_vault_login(return_url=args.url)
+        wait_for_tokens_list(handler, args.url)
         selected = select_token_checkboxes(handler, args.count)
         print(f"\nSelected {selected} token(s) (requested {args.count}).")
         if selected < args.count:

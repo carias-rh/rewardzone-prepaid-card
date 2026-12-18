@@ -82,6 +82,12 @@ python main.py process-emails --resume
 
 # Re-run completed tokens too
 python main.py process-emails --force
+
+# Inspect state/processed.json
+python main.py list
+
+# Mark a token done without opening the browser (e.g. handled manually)
+python main.py mark-done --token-url 'https://account.mypaymentvault.com/token/...'
 ```
 
 ## Flow per email
@@ -94,6 +100,30 @@ The script will follow this steps:
 
 Progress is stored in `state/processed.json`. Failed runs save screenshots under `logs/`.
 
+## Select tokens (MyWallet)
 
+After the batch has saved tokens to your wallet, use `select_tokens.py` to tick
+checkboxes on the [MyWallet](https://account.mypaymentvault.com/MyWallet) saved-tokens
+list. That prepares a **combine into one card** flow in the browser; this repo
+does not click **Combine** for you (combining incurs a ~5% fee — finish that step
+manually if you want it).
 
-When all emails have been processed, create a new card with:
+Uses the same undetected Chrome session as the batch (`chrome_profile/`, `VaultHandler`,
+`VAULT_USERNAME` / `VAULT_PASSWORD` from `.env`). If automated login does not reach
+MyWallet, the script prompts you to sign in manually and press Enter when the token
+list is visible.
+
+```bash
+# Select 50 unchecked tokens (default)
+python select_tokens.py
+
+# Select a specific number
+python select_tokens.py --count 25
+
+# Optional: another wallet URL or debug logging
+python select_tokens.py --url https://account.mypaymentvault.com/MyWallet -v
+```
+
+The browser stays open after selection so you can review the checkboxes, complete
+combine/card creation on the site if desired, then press Enter in the terminal to
+close Chrome.
